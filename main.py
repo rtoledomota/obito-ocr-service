@@ -1,4 +1,4 @@
-import os, io, re, uuid, hashlib, logging, time, base64
+﻿import os, io, re, uuid, hashlib, logging, time, base64
 import gc
 from datetime import datetime, timedelta
 
@@ -166,7 +166,7 @@ def _get_existing_data():
     try:
         sheets = _get_sheets_service()
         result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria!B1:W"
+            spreadsheetId=SHEET_ID, range="Auditoria_Unica!B1:W"
         ).execute()
         for row in result.get("values", []):
             if not row:
@@ -185,7 +185,7 @@ def _ensure_sheet_header():
     try:
         sheets = _get_sheets_service()
         result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria!A1:W1"
+            spreadsheetId=SHEET_ID, range="Auditoria_Unica!A1:W1"
         ).execute()
         vals = result.get("values", [])
         if vals and vals[0] and any(str(v).strip() for v in vals[0] if v):
@@ -193,7 +193,7 @@ def _ensure_sheet_header():
             try:
                 if "PASTA_ORIGEM" not in [str(c).strip() for c in vals[0]]:
                     sheets.spreadsheets().values().update(
-                        spreadsheetId=SHEET_ID, range="Auditoria!Y1",
+                        spreadsheetId=SHEET_ID, range="Auditoria_Unica!Y1",
                         valueInputOption="USER_ENTERED",
                         body={"values": [["PASTA_ORIGEM"]]},
                     ).execute()
@@ -202,9 +202,7 @@ def _ensure_sheet_header():
                 logger.warning(f"Nao foi possivel adicionar PASTA_ORIGEM: {_e}")
             return True
         sheets.spreadsheets().values().update(
-            spreadsheetId=SHEET_ID, range="Auditoria!A1",
-            valueInputOption="USER_ENTERED",
-            body={"values": [HEADER]}
+            spreadsheetId=SHEET_ID, range="Auditoria_Unica!A1", valueInputOption="USER_ENTERED", body={"values": [HEADER]}
         ).execute()
         logger.info("Cabecalho escrito na planilha!")
         return True
@@ -237,7 +235,7 @@ def _build_name_index() -> dict:
     try:
         sheets = _get_sheets_service()
         result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria!B2:Y"
+            spreadsheetId=SHEET_ID, range="Auditoria_Unica!B2:Y"
         ).execute()
         for i, row in enumerate(result.get("values", []), start=2):
             if not row:
@@ -268,7 +266,7 @@ def _upsert_rows_to_sheet(rows, name_index=None):
             if key and key in name_index:
                 rownum = name_index[key]
                 end_col = _col_to_letter(len(row) - 1)
-                _rng = f"Auditoria!A{rownum}:{end_col}{rownum}"
+                _rng = f"Auditoria_Unica!A{rownum}:{end_col}{rownum}"
                 _ex = sheets.spreadsheets().values().get(
                     spreadsheetId=SHEET_ID, range=_rng
                 ).execute().get("values", [])
@@ -324,7 +322,7 @@ def _upsert_rows_to_sheet(rows, name_index=None):
         if to_append:
             last = sheets.spreadsheets().values().append(
                 spreadsheetId=SHEET_ID,
-                range="Auditoria!A:A",
+                range="Auditoria_Unica!A:A",
                 valueInputOption="USER_ENTERED",
                 insertDataOption="INSERT_ROWS",
                 body={"values": to_append},
@@ -342,7 +340,7 @@ def _append_rows_to_sheet(rows):
         sheets = _get_sheets_service()
         return sheets.spreadsheets().values().append(
             spreadsheetId=SHEET_ID,
-            range="Auditoria!A:A",
+            range="Auditoria_Unica!A:A",
             valueInputOption="USER_ENTERED",
             insertDataOption="INSERT_ROWS",
             body={"values": rows},
@@ -1595,7 +1593,7 @@ def _run_batch(limit: int, reprocess: bool = False, min_score: float = None, fil
                 try:
                     sheets = _get_sheets_service()
                     res = sheets.spreadsheets().values().get(
-                        spreadsheetId=SHEET_ID, range="Auditoria!B:D"
+                        spreadsheetId=SHEET_ID, range="Auditoria_Unica!B:D"
                     ).execute()
                     for r in res.get("values", []):
                         if len(r) < 3:
@@ -4109,4 +4107,10 @@ async def api_atualizar_campo(req: Request):
 
 print("[PATCH53] Endpoint /api/atualizar_campo ativo: edicao de campos da DO com trilha de auditoria.", flush=True)
 # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ fim do Patch 53 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+
+
+
+
+
 
