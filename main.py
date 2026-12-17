@@ -3381,7 +3381,7 @@ def _sanitizar_nome(nome):
     nome = _re.sub(r'\s+', ' ', nome).strip()
     return nome
 
-def _split_pdf_para_imagens(dados_pdf, dpi=300):
+def _split_pdf_para_imagens(dados_pdf, dpi=200):
     if not _HAS_FITZ:
         raise RuntimeError("PyMuPDF (fitz) nao instalado no servidor")
     doc = fitz.open(stream=dados_pdf, filetype="pdf")
@@ -3400,6 +3400,7 @@ def _split_pdf_para_imagens(dados_pdf, dpi=300):
             pix = page.get_pixmap(matrix=mat, alpha=False)
             paginas.append(pix.tobytes("jpeg", jpg_quality=90))
             del pix
+            fitz.TOOLS.store_shrink(100)
             gc.collect()
     finally:
         doc.close()
@@ -3504,9 +3505,12 @@ def api_upload_pdf(authorization: str = _Hdr(default=""), processar: bool = True
         nomes_gerados.append({"nome": out_name, "id": criado.get("id")})
     resumo = {"sucesso": True, "pdf": nome, "paginas": len(paginas),
               "arquivos": nomes_gerados, "processado_agora": False, "detalhe": ""}
+    _n_pag = len(paginas)
+    del paginas
+    gc.collect()                   
     if processar:
         try:
-            r = _run_batch(limit=len(paginas), reprocess=True,
+            r = _run_batch(limit=_n_pag, reprocess=True,
                            files=[n["nome"] for n in nomes_gerados])
             resumo["processado_agora"] = bool(r.get("processed", 0))
             for _k in ("processed", "duplicates", "rejected", "failed",
@@ -3540,7 +3544,7 @@ def _sanitizar_nome(nome):
     nome = _re.sub(r'\s+', ' ', nome).strip()
     return nome
 
-def _split_pdf_para_imagens(dados_pdf, dpi=300):
+def _split_pdf_para_imagens(dados_pdf, dpi=200):
     if not _HAS_FITZ:
         raise RuntimeError("PyMuPDF (fitz) nao instalado no servidor")
     doc = fitz.open(stream=dados_pdf, filetype="pdf")
