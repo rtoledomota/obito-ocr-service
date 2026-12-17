@@ -4149,6 +4149,16 @@ print("[PATCH53] Endpoint /api/atualizar_campo ativo: edicao de campos da DO com
 # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ fim do Patch 53 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
+@app.get("/patch")
+def patch_info():
+    return {
+        "patch_mem": True,
+        "version": "3.2",
+        "max_paginas_pdf": MAX_PAGINAS_PDF_ABSOLUTO,
+        "lote_padrao": LOTE_OCR_PADRAO,
+        "psutil": _HAS_PSUTIL,
+    }
+
 
 
 
