@@ -40,6 +40,39 @@ def _find_service_account():
 
 SERVICE_ACCOUNT_FILE = _find_service_account()
 
+# --- PATCH MEM-01 ---
+try:
+    import psutil as _psutil
+    _HAS_PSUTIL = True
+except Exception:
+    _HAS_PSUTIL = False
+
+MAX_PAGINAS_PDF_ABSOLUTO = int(os.getenv("MAX_PAGINAS_PDF_ABSOLUTO", "40"))
+MAX_DIM_IMAGEM = int(os.getenv("MAX_DIM_IMAGEM", "1800"))
+LOTE_OCR_PADRAO = int(os.getenv("LOTE_OCR_PADRAO", "3"))
+
+
+def _rss_mb():
+    if not _HAS_PSUTIL:
+        return -1.0
+    try:
+        return round(_psutil.Process().memory_info().rss / 1024 / 1024, 1)
+    except Exception:
+        return -1.0
+
+
+def _log_mem(etapa):
+    logger.info("[MEM] %s: %s MB" % (etapa, _rss_mb()))
+
+
+class PdfGrandeDemais(Exception):
+    def __init__(self, motivo, detalhe, paginas=0):
+        self.motivo = motivo
+        self.detalhe = detalhe
+        self.paginas = paginas
+        super().__init__(detalhe)
+
+
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
@@ -2071,7 +2104,7 @@ _HTML_APP = r'''<!DOCTYPE html>
 app = FastAPI(title="Obito OCR Service", version="3.1")
 
 class BatchRequest(BaseModel):
-    limit: int = 10
+    limit: int = 3
     reprocess: bool = False
     force_reprocess: bool = False
     folder: str = None
@@ -2098,7 +2131,7 @@ def batch_process(request: BatchRequest):
     return _run_batch(limit=request.limit, reprocess=reprocess, folder=request.folder)
 
 @app.post("/batch/reprocess")
-def batch_reprocess(limit: int = 10, min_score: float = None, files: str = None):
+def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None):
     return _run_batch(limit=limit, reprocess=True, min_score=min_score, files=files)
 
 
@@ -3355,12 +3388,19 @@ def _split_pdf_para_imagens(dados_pdf, dpi=300):
     if doc.needs_pass:
         doc.close()
         raise RuntimeError("PDF protegido por senha")
+    if doc.page_count > MAX_PAGINAS_PDF_ABSOLUTO:
+        _n = doc.page_count
+        doc.close()
+        raise PdfGrandeDemais("paginas_acima_do_limite", "%d paginas (limite %d)" % (_n, MAX_PAGINAS_PDF_ABSOLUTO), _n)
     paginas = []
+    _log_mem("pdf inicio")
     try:
         for page in doc:
             mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
             pix = page.get_pixmap(matrix=mat, alpha=False)
             paginas.append(pix.tobytes("jpeg", jpg_quality=90))
+            del pix
+            gc.collect()
     finally:
         doc.close()
     return paginas
