@@ -2177,13 +2177,23 @@ from fastapi import Header as _H56
 from fastapi import HTTPException as _EX56
 
 
-def _p56_token():
-    """Le o token das variaveis aceitas: OCR_TOKEN, ENDPOINT_AUTH_TOKEN, ENDPOINT_TOKEN."""
+import hashlib as _h58
+
+
+def _p56_tokens():
+    """Todas as variaveis de token presentes, na ordem de preferencia."""
+    out = []
     for _n in ("OCR_TOKEN", "ENDPOINT_AUTH_TOKEN", "ENDPOINT_TOKEN"):
-        _v = (_os56.getenv(_n) or "").strip()
+        _v = (_os56.getenv(_n) or "").strip().strip('"').strip("'")
         if _v:
-            return _v
-    return ""
+            out.append((_n, _v))
+    return out
+
+
+def _p56_token():
+    _t = _p56_tokens()
+    return _t[0][1] if _t else ""
+
 
 def _p56_teto():
     try:
@@ -2193,12 +2203,21 @@ def _p56_teto():
 
 
 def _p56_autorizado(authorization):
-    esperado = _p56_token()
-    if not esperado:
-        return True   # OCR_TOKEN ausente: guard inativo (compativel)
-    recebido = (authorization or "").replace("Bearer", "").strip()
-    return recebido == esperado
-
+    """Aceita o token se conferir com QUALQUER variavel presente."""
+    candidatos = _p56_tokens()
+    if not candidatos:
+        return True   # nenhuma variavel definida: guard inativo
+    recebido = (authorization or "").replace("Bearer", "").strip().strip('"').strip("'")
+    if recebido:
+        for _nome, _valor in candidatos:
+            if recebido == _valor:
+                return True
+    _det = ", ".join(
+        "%s(len=%d, sha=%s)" % (_n, len(_v), _h58.sha256(_v.encode()).hexdigest()[:8])
+        for _n, _v in candidatos
+    )
+    logger.warning("[PATCH58] 403. recebido_len=%d | variaveis: %s" % (len(recebido), _det))
+    return False
 
 @app.post("/batch/process")
 def batch_process(request: BatchRequest, authorization: str = _H56(default="")):
