@@ -2274,7 +2274,7 @@ def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: 
     if dry_run:
         return {"success": True, "dry_run": True, "candidatas": len(alvos),
                 "exemplos": [f"row {i}: {n}" for i, n in alvos[:30]]}
-    updates = [{"range": f"Auditoria!Y{i}", "values": [[folder]]} for i, _ in alvos]
+    updates = [{"range": f"Auditoria_Unica!Y{i}", "values": [[folder]]} for i, _ in alvos]
     for k in range(0, len(updates), 100):
         body = {"valueInputOption": "USER_ENTERED", "data": updates[k:k + 100]}
         sheets.spreadsheets().values().batchUpdate(spreadsheetId=SHEET_ID, body=body).execute()
@@ -3514,12 +3514,12 @@ def _split_pdf_para_imagens(dados_pdf, dpi=200):
     return paginas
 
 def _buscar_nome_na_auditoria(nome_arquivo):
-    """Busca o NOME extraido na aba Auditoria para o arquivo."""
+    """Busca o NOME extraido na aba Auditoria_Unica para o arquivo."""
     try:
         ss = _get_sheets_service()
         resp = ss.spreadsheets().values().get(
             spreadsheetId=SHEET_ID,
-            range="Auditoria!A1:Z"
+            range="Auditoria_Unica!A1:Z"
         ).execute()
         valores = resp.get("values", [])
         if not valores:
@@ -3666,24 +3666,26 @@ def _split_pdf_para_imagens(dados_pdf, dpi=200):
         raise PdfGrandeDemais("paginas_acima_do_limite",
                               "%d paginas (limite %d)" % (_n, MAX_PAGINAS_PDF_ABSOLUTO), _n)
     paginas = []
+    _log_mem("pdf inicio")
     try:
         for page in doc:
             mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
             pix = page.get_pixmap(matrix=mat, alpha=False)
             paginas.append(pix.tobytes("jpeg", jpg_quality=90))
             del pix
+            fitz.TOOLS.store_shrink(100)
             gc.collect()
     finally:
         doc.close()
     return paginas
 
 def _buscar_nome_na_auditoria(nome_arquivo):
-    """Busca o NOME extraido na aba Auditoria para o arquivo."""
+    """Busca o NOME extraido na aba Auditoria_Unica para o arquivo."""
     try:
         ss = _get_sheets_service()
         resp = ss.spreadsheets().values().get(
             spreadsheetId=SHEET_ID,
-            range="Auditoria!A1:Z"
+            range="Auditoria_Unica!A1:Z"
         ).execute()
         valores = resp.get("values", [])
         if not valores:
