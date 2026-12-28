@@ -3602,35 +3602,7 @@ class _KeepPostRedirect(_ur.HTTPRedirectHandler):
 def _proxy_url():
     return _os_p.getenv("APPS_SCRIPT_PROXY_URL", "").strip()
 
-def _proxy_post(payload_bytes, params, mime="application/octet-stream", timeout=120):
-    url = _proxy_url()
-    if not url:
-        raise RuntimeError("APPS_SCRIPT_PROXY_URL nao configurada")
-    if _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip():
-        params = dict(params)
-        params["token"] = _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip()
-    sep = "&" if "?" in url else "?"
-    full = url + sep + _up.urlencode(params)
-    req = _ur.Request(full, data=payload_bytes, method="POST")
-    req.add_header("Content-Type", mime)
-    req.add_header("Expect", "")
-    opener = _ur.build_opener(_KeepPostRedirect)
-    with opener.open(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8")
-    payload = _json_p.loads(raw)
-    if not payload.get("success"):
-        raise RuntimeError("Proxy Apps Script: %s" % payload.get("error", "erro desconhecido"))
-    return payload
 
-def _read_media_bytes(media):
-    stream = None
-    if hasattr(media, "stream"):
-        stream = media.stream()
-    elif hasattr(media, "_fd"):
-        stream = media._fd
-    if stream is not None and hasattr(stream, "read"):
-        return stream.read()
-    return media
 
 def _drive_create_fallback(drive, corpo, media):
     """Patch 44: usa o Proxy Apps Script quando configurado; senao cai no fluxo original."""
@@ -3671,31 +3643,6 @@ def _rename_drive_file(file_id, novo):
 # (411 e pagina "Nao foi possivel abrir o arquivo"). Codifica
 # os bytes em base64 antes de enviar; o Apps Script decodifica.
 # ============================================================
-def _proxy_post(payload_bytes, params, mime="application/octet-stream", timeout=120):
-    import base64 as _b64
-    url = _proxy_url()
-    if not url:
-        raise RuntimeError("APPS_SCRIPT_PROXY_URL nao configurada")
-    final = dict(params)
-    final["mime"] = mime
-    body = b""
-    if payload_bytes:
-        final["encoding"] = "base64"
-        body = _b64.b64encode(payload_bytes)
-    if _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip():
-        final["token"] = _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip()
-    sep = "&" if "?" in url else "?"
-    full = url + sep + _up.urlencode(final)
-    req = _ur.Request(full, data=body, method="POST")
-    req.add_header("Content-Type", "text/plain; charset=utf-8")
-    req.add_header("Expect", "")
-    opener = _ur.build_opener(_KeepPostRedirect)
-    with opener.open(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8")
-    payload = _json_p.loads(raw)
-    if not payload.get("success"):
-        raise RuntimeError("Proxy Apps Script: %s" % payload.get("error", "erro desconhecido"))
-    return payload
 
 # ============================================================
 # Patch 50 - Transporte confiavel para o Proxy Apps Script
@@ -3734,43 +3681,6 @@ class _NoRedirectSM(_ur.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def _proxy_post(payload_bytes, params, mime="application/octet-stream", timeout=120):
-    import base64 as _b64
-    url = _proxy_url()
-    if not url:
-        raise RuntimeError("APPS_SCRIPT_PROXY_URL nao configurada")
-    final = dict(params)
-    final["mime"] = mime
-    body = b""
-    if payload_bytes:
-        final["encoding"] = "base64"
-        body = _b64.b64encode(payload_bytes)
-    if _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip():
-        final["token"] = _os_p.getenv("APPS_SCRIPT_PROXY_TOKEN", "").strip()
-    sep = "&" if "?" in url else "?"
-    current = url + sep + _up.urlencode(final)
-    opener = _ur.build_opener(_NoRedirectSM)
-    jumps = []
-    for hop in range(6):
-        req = _ur.Request(current, data=body, method="POST")
-        req.add_header("Content-Type", "text/plain; charset=utf-8")
-        try:
-            with opener.open(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8")
-            payload = _json_p.loads(raw)
-            if not payload.get("success"):
-                raise RuntimeError("Proxy Apps Script: %s" % payload.get("error", "erro desconhecido"))
-            return payload
-        except _ur.HTTPError as e:
-            if e.code in (301, 302, 303, 307, 308):
-                loc = e.headers.get("Location")
-                if not loc:
-                    raise
-                current = _up.urljoin(current, loc)
-                jumps.append("%s->%s" % (e.code, loc[:70]))
-                continue
-            raise RuntimeError("Proxy HTTP %s em %s" % (e.code, current))
-    raise RuntimeError("Proxy: muitos redirects: %s" % "; ".join(jumps))
 
 # ============================================================
 # Patch 51 - Proxy Apps Script: form-urlencoded + redirect padrao
@@ -3799,7 +3709,8 @@ def _proxy_post(payload_bytes, params, mime="application/octet-stream", timeout=
     payload = _json_p.loads(raw)
     if not payload.get("success"):
         raise RuntimeError("Proxy Apps Script: %s" % payload.get("error", "erro desconhecido"))
-    return payload# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    return payload
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # Patch 52 â€” Filtro anti-VERSO: verso da DO nÃ£o Ã© mais registrado como caso
 # Intercepta a gravaÃ§Ã£o na planilha e descarta linhas STATUS = "VERSO".
 # NÃ£o altera nenhuma funÃ§Ã£o existente â€” apenas envolve (wrap) as funÃ§Ãµes de
