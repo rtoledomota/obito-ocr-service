@@ -2178,8 +2178,12 @@ from fastapi import HTTPException as _EX56
 
 
 def _p56_token():
-    return (_os56.getenv("OCR_TOKEN") or "").strip()
-
+    """Le o token das variaveis aceitas: OCR_TOKEN, ENDPOINT_AUTH_TOKEN, ENDPOINT_TOKEN."""
+    for _n in ("OCR_TOKEN", "ENDPOINT_AUTH_TOKEN", "ENDPOINT_TOKEN"):
+        _v = (_os56.getenv(_n) or "").strip()
+        if _v:
+            return _v
+    return ""
 
 def _p56_teto():
     try:
