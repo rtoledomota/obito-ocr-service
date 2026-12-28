@@ -2165,7 +2165,9 @@ def batch_status():
     return _BATCH_INFO
 
 @app.post("/batch/stop")
-def batch_stop():
+def batch_stop(request: Request):
+    if not _p56_autorizado(request.headers.get("authorization")):
+        raise HTTPException(status_code=403, detail="Token invalido.")
     global STOP_REQUESTED
     STOP_REQUESTED = True
     _BATCH_INFO["stop_pending"] = True
@@ -2230,13 +2232,17 @@ def batch_process(request: BatchRequest, authorization: str = _H56(default="")):
     return _run_batch(limit=limite, reprocess=reprocess, folder=request.folder)
 
 @app.post("/batch/reprocess")
-def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None):
+def batch_reprocess(request: Request, limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None):
+    if not _p56_autorizado(request.headers.get("authorization")):
+        raise HTTPException(status_code=403, detail="Token invalido.")
     return _run_batch(limit=limit, reprocess=True, min_score=min_score, files=files)
 
 
 
 @app.post("/admin/tag_pasta")
-def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: bool = True, excluir: str = ""):
+def admin_tag_pasta(request: Request, folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: bool = True, excluir: str = ""):
+    if not _p56_autorizado(request.headers.get("authorization")):
+        raise HTTPException(status_code=403, detail="Token invalido.")
     """Etiqueta retroativamente PASTA_ORIGEM nas linhas do lote mensal (coluna Y vazia)."""
     from datetime import datetime
     base = datetime(1899, 12, 30)
@@ -2247,7 +2253,7 @@ def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: 
     excls = {x.strip() for x in excluir.split(",") if x.strip()}
     try:
         sheets = _get_sheets_service()
-        res = sheets.spreadsheets().values().get(spreadsheetId=SHEET_ID, range="Auditoria!A2:Y").execute()
+        res = sheets.spreadsheets().values().get(spreadsheetId=SHEET_ID, range="Auditoria_Unica!A2:Y").execute()
         rows = res.get("values", [])
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -2275,7 +2281,9 @@ def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: 
     return {"success": True, "etiquetadas": len(alvos)}
 
 @app.post("/admin/dedupe")
-def admin_dedupe(aba: str = "Auditoria_LIMPA"):
+def admin_dedupe(request: Request, aba: str = "Auditoria_LIMPA"):
+    if not _p56_autorizado(request.headers.get("authorization")):
+        raise HTTPException(status_code=403, detail="Token invalido.")
     """Remove duplicatas da aba Auditoria e grava na aba indicada."""
     try:
         return _dedupe_auditoria(destino=aba)
