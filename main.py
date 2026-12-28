@@ -1854,23 +1854,18 @@ def _run_batch(limit: int, reprocess: bool = False, min_score: float = None, fil
 
 # Ã¢â€â‚¬Ã¢â€â‚¬ Dedupe da aba Auditoria Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
-def _dedupe_auditoria(sheet_id: str = SHEET_ID, destino: str = "Auditoria_LIMPA") -> dict:
+def _dedupe_auditoria(sheet_id: str = SHEET_ID, destino: str = "Auditoria_LIMPA", dry_run: bool = True) -> dict:
     """Remove duplicatas mantendo o melhor registro por NOME_ARQUIVO."""
     sheets = _get_sheets_service()
     result = sheets.spreadsheets().values().get(
-        spreadsheetId=sheet_id, range="Auditoria!A1:Z"
+        spreadsheetId=sheet_id, range="Auditoria_Unica!A1:Z"
     ).execute()
     rows = result.get("values", [])
     if not rows:
-        return {"success": False, "message": "Aba Auditoria vazia"}
+        return {"success": False, "message": "Aba Auditoria_Unica vazia"}
     header = rows[0]
     if "QUALIDADE_IMAGEM" not in header:
-        sheets.spreadsheets().values().update(
-            spreadsheetId=sheet_id, range="Auditoria!A1",
-            valueInputOption="USER_ENTERED",
-            body={"values": [list(HEADER)]},
-        ).execute()
-        header = list(HEADER)
+        logger.warning("[PATCH65] cabecalho sem QUALIDADE_IMAGEM; linha 1 de Auditoria_Unica nao sera reescrita")
     data = rows[1:]
 
     def _idx(col, padrao):
@@ -1945,6 +1940,18 @@ def _dedupe_auditoria(sheet_id: str = SHEET_ID, destino: str = "Auditoria_LIMPA"
         if atual is None or (_complet(row), _prio(row), _tem_qimg(row), _tem_hash(row), _score(row)) > (_complet(atual), _prio(atual), _tem_qimg(atual), _tem_hash(atual), _score(atual)):
             melhores[k] = row
     limpos = list(melhores.values())
+    if dry_run:
+        _dups = len(data) - len(limpos)
+        _exemplos = []
+        for _r in limpos[:5]:
+            try:
+                _exemplos.append(str(_r[i_name]))
+            except Exception:
+                _exemplos.append("")
+        return {"success": True, "dry_run": True, "aba_origem": "Auditoria_Unica",
+                "destino": destino, "linhas_lidas": len(data),
+                "linhas_unicas": len(limpos), "duplicatas": _dups,
+                "candidatas": _dups, "exemplos": _exemplos}
     # --- Preserva colunas extras do destino (ex.: CAPITULO_CID/GRUPO) por chave ---
     try:
         _dst = sheets.spreadsheets().values().get(
@@ -2281,12 +2288,12 @@ def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: 
     return {"success": True, "etiquetadas": len(alvos)}
 
 @app.post("/admin/dedupe")
-def admin_dedupe(aba: str = "Auditoria_LIMPA", authorization: str = Header(default="")):
+def admin_dedupe(aba: str = "Auditoria_LIMPA", dry_run: bool = True, authorization: str = Header(default="")):
     if not _p56_autorizado(authorization):
         raise _EX56(status_code=403, detail="Token invalido.")
-    """Remove duplicatas da aba Auditoria e grava na aba indicada."""
+    """Remove duplicatas da aba Auditoria_Unica e grava na aba indicada (simulacao por padrao)."""
     try:
-        return _dedupe_auditoria(destino=aba)
+        return _dedupe_auditoria(destino=aba, dry_run=dry_run)
     except Exception as e:
         logger.error(f"Erro no dedupe: {e}", exc_info=True)
         return {"success": False, "error": str(e)}
