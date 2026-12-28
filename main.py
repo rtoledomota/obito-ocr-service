@@ -2306,14 +2306,7 @@ def app_page():
 # â”€â”€ Patch 25: Dashboard dinamico â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 import time as _time
 
-_API_KEY = os.getenv("OCR_API_KEY", "scs2026")
 _DRIVE_LINKS_CACHE = {"ts": 0.0, "map": {}}
-
-def _check_auth(authorization: str = "") -> bool:
-    token = ""
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-    return bool(token) and token == _API_KEY
 
 def _get_drive_link_map() -> dict:
     now = _time.time()
@@ -2345,49 +2338,6 @@ def _motivo_revisao(row, header):
         return "Campo critico ausente: " + ", ".join(ausentes)
     return "Revisao manual"
 
-# [LIMPEZA] endpoint /api/auditoria antigo removido - vigora o CENTRAL VIVA (Auditoria_Unica)
-    header = rows[0]
-
-    def v(row, col):
-        try:
-            i = header.index(col)
-        except ValueError:
-            return ""
-        return str(row[i]).strip() if len(row) > i else ""
-
-    links = _get_drive_link_map()
-    contagem = {"OK": 0, "REVISAR": 0, "VERSO": 0, "REJEITADO": 0}
-    registros = []
-    for row in rows[1:]:
-        if not row or not any(str(c).strip() for c in row):
-            continue
-        nome = v(row, "NOME_ARQUIVO")
-        status = (v(row, "STATUS") or "SEM_STATUS").upper()
-        contagem[status] = contagem.get(status, 0) + 1
-        reg = {
-            "arquivo": nome,
-            "status": status,
-            "nome": v(row, "NOME"),
-            "data_obito": v(row, "DATA_OBITO"),
-            "nascimento": v(row, "NASCIMENTO"),
-            "medico": v(row, "MEDICO_ATESTANTE"),
-            "crm": v(row, "CRM_MEDICO"),
-            "do": v(row, "DO_NUMERO"),
-            "causa": v(row, "CAUSA_MORTE"),
-            "qimg": v(row, "QUALIDADE_IMAGEM"),
-            "link": links.get(nome, ""),
-        }
-        if status == "REVISAR":
-            reg["motivo"] = _motivo_revisao(row, header)
-        registros.append(reg)
-
-    return {
-        "success": True,
-        "atualizado_em": _time.strftime("%d/%m/%Y %H:%M:%S"),
-        "total": len(registros),
-        "contagem": contagem,
-        "registros": registros,
-    }
 
 _DASH_HTML = """<!DOCTYPE html>
 <html lang="pt-BR">
@@ -3936,7 +3886,7 @@ def _patch53_col_letter(n):
 @app.post("/api/atualizar_campo")
 async def api_atualizar_campo(req: Request):
     auth = req.headers.get("authorization", "")
-    if auth != "Bearer scs2026":
+    if not _p56_autorizado(auth):
         return JSONResponse(status_code=401, content={"ok": False, "erro": "Nao autorizado."})
     try:
         dados = await req.json()
