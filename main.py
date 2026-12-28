@@ -2171,10 +2171,40 @@ def batch_stop():
     _BATCH_INFO["stop_pending"] = True
     return {"ok": True, "message": "Parada solicitada. O batch sera encerrado apos a imagem atual."}
 
+# ── PATCH 56 — autenticacao e teto de lote no /batch/process ─────────
+import os as _os56
+from fastapi import Header as _H56
+from fastapi import HTTPException as _EX56
+
+
+def _p56_token():
+    return (_os56.getenv("OCR_TOKEN") or "").strip()
+
+
+def _p56_teto():
+    try:
+        return max(1, int(_os56.getenv("MAX_LIMITE_BATCH", "3")))
+    except Exception:
+        return 3
+
+
+def _p56_autorizado(authorization):
+    esperado = _p56_token()
+    if not esperado:
+        return True   # OCR_TOKEN ausente: guard inativo (compativel)
+    recebido = (authorization or "").replace("Bearer", "").strip()
+    return recebido == esperado
+
+
 @app.post("/batch/process")
-def batch_process(request: BatchRequest):
+def batch_process(request: BatchRequest, authorization: str = _H56(default="")):
+    if not _p56_autorizado(authorization):
+        raise _EX56(status_code=403, detail="Token invalido.")
     reprocess = request.reprocess or request.force_reprocess
-    return _run_batch(limit=request.limit, reprocess=reprocess, folder=request.folder)
+    limite = min(int(request.limit or 1), _p56_teto())
+    if limite < int(request.limit or 0):
+        logger.warning(f"[PATCH56] limit reduzido de {request.limit} para {limite}")
+    return _run_batch(limit=limite, reprocess=reprocess, folder=request.folder)
 
 @app.post("/batch/reprocess")
 def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None):
