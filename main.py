@@ -2165,7 +2165,7 @@ def batch_status():
     return _BATCH_INFO
 
 @app.post("/batch/stop")
-def batch_stop(authorization: str = _H56(default="")):
+def batch_stop(authorization: str = Header(default="")):
     if not _p56_autorizado(authorization):
         raise _EX56(status_code=403, detail="Token invalido.")
     global STOP_REQUESTED
@@ -2232,7 +2232,7 @@ def batch_process(request: BatchRequest, authorization: str = _H56(default="")):
     return _run_batch(limit=limite, reprocess=reprocess, folder=request.folder)
 
 @app.post("/batch/reprocess")
-def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None, authorization: str = _H56(default="")):
+def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files: str = None, authorization: str = Header(default="")):
     if not _p56_autorizado(authorization):
         raise _EX56(status_code=403, detail="Token invalido.")
     return _run_batch(limit=limit, reprocess=True, min_score=min_score, files=files)
@@ -2240,7 +2240,7 @@ def batch_reprocess(limit: int = LOTE_OCR_PADRAO, min_score: float = None, files
 
 
 @app.post("/admin/tag_pasta")
-def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: bool = True, excluir: str = "", authorization: str = _H56(default="")):
+def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: bool = True, excluir: str = "", authorization: str = Header(default="")):
     if not _p56_autorizado(authorization):
         raise _EX56(status_code=403, detail="Token invalido.")
     """Etiqueta retroativamente PASTA_ORIGEM nas linhas do lote mensal (coluna Y vazia)."""
@@ -2281,7 +2281,7 @@ def admin_tag_pasta(folder: str = "AGOSTO", desde: str = "2026-09-19", dry_run: 
     return {"success": True, "etiquetadas": len(alvos)}
 
 @app.post("/admin/dedupe")
-def admin_dedupe(aba: str = "Auditoria_LIMPA", authorization: str = _H56(default="")):
+def admin_dedupe(aba: str = "Auditoria_LIMPA", authorization: str = Header(default="")):
     if not _p56_autorizado(authorization):
         raise _EX56(status_code=403, detail="Token invalido.")
     """Remove duplicatas da aba Auditoria e grava na aba indicada."""
