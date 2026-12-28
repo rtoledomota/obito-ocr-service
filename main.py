@@ -149,10 +149,15 @@ def _get_credentials():
     )
 
 def _get_drive_service():
-    return build("drive", "v3", credentials=_get_credentials())
-
-_DUP_FOLDER_ID = None
-
+    """Servico do Drive reaproveitado no processo inteiro."""
+    global _SVC_DRIVE
+    if _SVC_DRIVE is None:
+        _SVC_DRIVE = build(
+            "drive", "v3",
+            credentials=_get_credentials(),
+            cache_discovery=False,
+        )
+    return _SVC_DRIVE
 def _get_duplicates_folder_id(drive):
     global _DUP_FOLDER_ID
     if _DUP_FOLDER_ID:
@@ -190,59 +195,118 @@ def _move_to_duplicates(file_id, file_name):
         logger.warning(f"{file_name}: falha ao mover para Duplicados: {e}")
 
 
-def _get_sheets_service():
-    return build("sheets", "v4", credentials=_get_credentials())
+_SVC_SHEETS = None
+_SVC_DRIVE = None
 
-def _get_existing_data():
-    """Retorna hashes (coluna W) e nomes de arquivo (coluna B) ja processados."""
-    hashes, names = {}, set()
+
+def _get_sheets_service():
+    """Servico do Sheets reaproveitado no processo inteiro."""
+    global _SVC_SHEETS
+    if _SVC_SHEETS is None:
+        _SVC_SHEETS = build(
+            "sheets", "v4",
+            credentials=_get_credentials(),
+            cache_discovery=False,
+        )
+    return _SVC_SHEETS
+
+
+def _get_drive_service():
+    """Servico do Drive reaproveitado no processo inteiro."""
+    global _SVC_DRIVE
+    if _SVC_DRIVE is None:
+        _SVC_DRIVE = build(
+            "drive", "v3",
+            credentials=_get_credentials(),
+            cache_discovery=False,
+        )
+    return _SVC_DRIVE
+def _p55_col_letter(n):
+    """Indice 1-based para letra de coluna (1 -> A, 25 -> Y)."""
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _ler_auditoria(linha_inicial):
+    """Uma leitura de B<linha>:Y devolve (nomes, hashes, indice)."""
+    nomes, hashes, indice = set(), {}, {}
     try:
-        sheets = _get_sheets_service()
-        result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria_Unica!B1:W"
+        res = _get_sheets_service().spreadsheets().values().get(
+            spreadsheetId=SHEET_ID,
+            range="Auditoria_Unica!B%d:Y" % linha_inicial,
         ).execute()
-        for row in result.get("values", []):
+        linhas = res.get("values", [])
+        for i, row in enumerate(linhas, start=linha_inicial):
             if not row:
                 continue
-            name = str(row[0]).strip() if len(row) > 0 else ""
+            nome = str(row[0]).strip() if len(row) > 0 else ""
             h = str(row[21]).strip() if len(row) > 21 else ""
-            if name and name != "NOME_ARQUIVO":
-                names.add(name)
+            pasta = str(row[23]).strip() if len(row) > 23 else ""
+            if nome and nome != "NOME_ARQUIVO":
+                nomes.add(nome)
+                chave = _comp_key(pasta, _norm_name(nome))
+                if chave:
+                    indice[chave] = i
             if h and h != "HASH_ARQUIVO":
                 hashes[h] = True
+        logger.info(
+            "[PATCH55] Auditoria lida: %d linhas, %d nomes, %d hashes."
+            % (len(linhas), len(nomes), len(hashes))
+        )
     except Exception as e:
-        logger.warning(f"Nao foi possivel ler dados existentes: {e}")
-    return {"hashes": hashes, "names": names}
+        logger.warning(f"Falha ao ler Auditoria: {e}")
+    return nomes, hashes, indice
+
+
+def _get_existing_data():
+    """Mesma assinatura e mesmo retorno de antes."""
+    nomes, hashes, _ = _ler_auditoria(1)
+    return {"hashes": hashes, "names": nomes}
+
+
+def _build_name_index() -> dict:
+    """Mesma assinatura e mesmo retorno de antes."""
+    _, _, indice = _ler_auditoria(2)
+    return indice
+
 
 def _ensure_sheet_header():
     try:
-        sheets = _get_sheets_service()
-        result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria_Unica!A1:W1"
+        svc = _get_sheets_service()
+        res = svc.spreadsheets().values().get(
+            spreadsheetId=SHEET_ID, range="Auditoria_Unica!1:1"
         ).execute()
-        vals = result.get("values", [])
-        if vals and vals[0] and any(str(v).strip() for v in vals[0] if v):
+        vals = res.get("values", [])
+        linha = vals[0] if vals else []
+        cabecalho = [str(c).strip() for c in linha if str(c).strip()]
+
+        if cabecalho:
             logger.info("Cabecalho ja existe na planilha.")
-            try:
-                if "PASTA_ORIGEM" not in [str(c).strip() for c in vals[0]]:
-                    sheets.spreadsheets().values().update(
-                        spreadsheetId=SHEET_ID, range="Auditoria_Unica!Y1",
-                        valueInputOption="USER_ENTERED",
-                        body={"values": [["PASTA_ORIGEM"]]},
-                    ).execute()
-                    logger.info("Coluna PASTA_ORIGEM adicionada (Y1).")
-            except Exception as _e:
-                logger.warning(f"Nao foi possivel adicionar PASTA_ORIGEM: {_e}")
+            if "PASTA_ORIGEM" not in cabecalho:
+                col = _p55_col_letter(len(cabecalho) + 1)
+                svc.spreadsheets().values().update(
+                    spreadsheetId=SHEET_ID,
+                    range="Auditoria_Unica!%s1" % col,
+                    valueInputOption="USER_ENTERED",
+                    body={"values": [["PASTA_ORIGEM"]]},
+                ).execute()
+                logger.info("Coluna PASTA_ORIGEM adicionada (%s1)." % col)
             return True
-        sheets.spreadsheets().values().update(
-            spreadsheetId=SHEET_ID, range="Auditoria_Unica!A1", valueInputOption="USER_ENTERED", body={"values": [HEADER]}
+
+        svc.spreadsheets().values().update(
+            spreadsheetId=SHEET_ID,
+            range="Auditoria_Unica!A1",
+            valueInputOption="USER_ENTERED",
+            body={"values": [HEADER]},
         ).execute()
         logger.info("Cabecalho escrito na planilha!")
         return True
     except Exception as e:
         logger.error(f"Erro ao garantir cabecalho: {e}")
         return False
-
 def _norm_name(name) -> str:
     return " ".join(str(name).strip().lower().split())
 
@@ -262,24 +326,6 @@ def _col_to_letter(idx: int) -> str:
 def _norm_do(do: str) -> str:
     import re as _re
     return _re.sub(r"[^A-Za-z0-9]", "", do.upper())
-
-def _build_name_index() -> dict:
-    index = {}
-    try:
-        sheets = _get_sheets_service()
-        result = sheets.spreadsheets().values().get(
-            spreadsheetId=SHEET_ID, range="Auditoria_Unica!B2:Y"
-        ).execute()
-        for i, row in enumerate(result.get("values", []), start=2):
-            if not row:
-                continue
-            nome = _norm_name(row[0])
-            pasta = str(row[23]).strip() if len(row) > 23 else ""
-            if nome:
-                index[_comp_key(pasta, nome)] = i
-    except Exception as e:
-        logger.warning(f"Nao foi possivel montar indice de nomes: {e}")
-    return index
 
 def _upsert_rows_to_sheet(rows, name_index=None):
     if not rows:
