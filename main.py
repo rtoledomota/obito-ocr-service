@@ -3597,6 +3597,8 @@ def api_upload_pdf(authorization: str = _Hdr(default=""), processar: bool = True
         raise _HTTPExc(status_code=413, detail="Arquivo grande demais (max 20MB)")
     try:
         paginas = _split_pdf_para_imagens(dados)
+    except PdfGrandeDemais as e:
+        raise _HTTPExc(status_code=413, detail=str(e))
     except Exception as e:
         raise _HTTPExc(status_code=400, detail="Falha ao ler PDF: %s" % e)
     if not paginas:
@@ -3658,12 +3660,19 @@ def _split_pdf_para_imagens(dados_pdf, dpi=200):
     if doc.needs_pass:
         doc.close()
         raise RuntimeError("PDF protegido por senha")
+    if doc.page_count > MAX_PAGINAS_PDF_ABSOLUTO:
+        _n = doc.page_count
+        doc.close()
+        raise PdfGrandeDemais("paginas_acima_do_limite",
+                              "%d paginas (limite %d)" % (_n, MAX_PAGINAS_PDF_ABSOLUTO), _n)
     paginas = []
     try:
         for page in doc:
             mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
             pix = page.get_pixmap(matrix=mat, alpha=False)
             paginas.append(pix.tobytes("jpeg", jpg_quality=90))
+            del pix
+            gc.collect()
     finally:
         doc.close()
     return paginas
@@ -3752,6 +3761,8 @@ def api_upload_pdf(authorization: str = _Hdr(default=""), processar: bool = True
         raise _HTTPExc(status_code=413, detail="Arquivo grande demais (max 20MB)")
     try:
         paginas = _split_pdf_para_imagens(dados)
+    except PdfGrandeDemais as e:
+        raise _HTTPExc(status_code=413, detail=str(e))
     except Exception as e:
         raise _HTTPExc(status_code=400, detail="Falha ao ler PDF: %s" % e)
     if not paginas:
